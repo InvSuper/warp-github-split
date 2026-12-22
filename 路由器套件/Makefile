@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-warp-split
-PKG_VERSION:=1.2.4
+PKG_VERSION:=1.2.5
 PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=InvSuper <https://github.com/InvSuper>
@@ -49,6 +49,8 @@ define Package/luci-app-warp-split/install
 	$(INSTALL_DATA) ./files/usr/share/luci/menu.d/luci-app-warp-split.json $(1)/usr/share/luci/menu.d/luci-app-warp-split.json
 	$(INSTALL_DIR) $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_DATA) ./files/usr/share/rpcd/acl.d/luci-app-warp-split.json $(1)/usr/share/rpcd/acl.d/luci-app-warp-split.json
+	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
+	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/luci-app-warp-split $(1)/lib/upgrade/keep.d/luci-app-warp-split
 endef
 
 define Package/luci-app-warp-split/postinst
