@@ -53,7 +53,8 @@ endef
 
 define Package/luci-app-warp-split/postinst
 #!/bin/sh
-[ -n "$${IPKG_INSTROOT}" ] || { /etc/uci-defaults/90-ghproxy; rm -f /etc/uci-defaults/90-ghproxy; }
+# 首次安装时执行一次初始化；升级时该脚本已被删除，跳过即可，避免报 not found
+[ -n "$${IPKG_INSTROOT}" ] || { [ -x /etc/uci-defaults/90-ghproxy ] && { /etc/uci-defaults/90-ghproxy; rm -f /etc/uci-defaults/90-ghproxy; }; }
 exit 0
 endef
 
