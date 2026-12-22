@@ -1,0 +1,17 @@
+{
+	"luci-app-warp-split": {
+		"description": "GitHub 分流状态与控制",
+		"read": {
+			"file": {
+				"/usr/bin/ghproxy-status.sh": [ "exec" ]
+			},
+			"uci": [ "ghproxy" ]
+		},
+		"write": {
+			"file": {
+				"/usr/bin/ghproxy-action.sh": [ "exec" ]
+			},
+			"uci": [ "ghproxy" ]
+		}
+	}
+}

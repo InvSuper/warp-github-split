@@ -1,0 +1,17 @@
+# 构建产物
+产物/
+dist/
+
+# 构建时从 Cloudflare 官方源下载的客户端（不入库）
+飞牛套件/app/vendor/*.deb
+飞牛套件/app/vendor/*.sha256
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

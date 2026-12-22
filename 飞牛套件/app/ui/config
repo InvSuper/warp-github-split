@@ -1,0 +1,15 @@
+{
+  ".url": {
+    "warp-gateway.Application": {
+      "title": "WARP 分流网关",
+      "desc": "WARP、SOCKS5、Privoxy 和 PAC 管理",
+      "icon": "images/icon_{0}.png",
+      "type": "url",
+      "protocol": "",
+      "port": "18080",
+      "url": "/",
+      "allUsers": false,
+      "noDisplay": false
+    }
+  }
+}

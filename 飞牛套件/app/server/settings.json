@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "listen_address": "",
+  "socks_port": 40001,
+  "http_enabled": true,
+  "http_port": 40002,
+  "pac_enabled": true,
+  "pac_port": 8800,
+  "auto_connect": true,
+  "domains": [
+    "github.com",
+    "githubusercontent.com",
+    "githubassets.com",
+    "github.io",
+    "githubapp.com",
+    "ghcr.io",
+    "github.dev"
+  ]
+}

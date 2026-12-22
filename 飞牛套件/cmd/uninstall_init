@@ -1,0 +1,9 @@
+#!/bin/sh
+set -u
+export WARP_GW_ETC="${TRIM_PKGETC}"
+export WARP_GW_VAR="${TRIM_PKGVAR}"
+export TRIM_SERVICE_PORT="${TRIM_SERVICE_PORT:-18080}"
+if [ -f "${TRIM_APPDEST}/server/control.py" ]; then
+  /usr/bin/python3 "${TRIM_APPDEST}/server/control.py" uninstall || true
+fi
+exit 0

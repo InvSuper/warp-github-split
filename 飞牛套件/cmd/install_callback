@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+export WARP_GW_ETC="${TRIM_PKGETC}"
+export WARP_GW_VAR="${TRIM_PKGVAR}"
+PASSWORD="${wizard_admin_password:-}"
+mkdir -p "${TRIM_PKGETC}" "${TRIM_PKGVAR}"
+if [ -f "${TRIM_PKGETC}/auth.json" ] && [ -z "$PASSWORD" ]; then
+  printf '保留现有管理密码。\n'
+else
+  if [ "${#PASSWORD}" -lt 10 ] || [ "${#PASSWORD}" -gt 128 ]; then
+    echo "请设置 10–128 位的管理密码。" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+    exit 1
+  fi
+  printf '%s\n' "$PASSWORD" | /usr/bin/python3 "${TRIM_APPDEST}/server/web.py" set-password
+fi
+if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+  if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+    exec sudo -n /usr/bin/python3 "${TRIM_APPDEST}/server/control.py" install
+  fi
+  printf '首次自动安装 WARP 需要 root 权限，请在飞牛应用中心安装。\n' >&2
+  exit 1
+fi
+/usr/bin/python3 "${TRIM_APPDEST}/server/control.py" install > "${TRIM_TEMP_LOGFILE:-/dev/stderr}" 2>&1

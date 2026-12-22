@@ -1,0 +1,60 @@
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=luci-app-warp-split
+PKG_VERSION:=1.2.0
+PKG_RELEASE:=1
+PKG_LICENSE:=MIT
+PKG_MAINTAINER:=InvSuper <https://github.com/InvSuper>
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/luci-app-warp-split
+  SECTION:=luci
+  CATEGORY:=LuCI
+  SUBMENU:=3. Applications
+  TITLE:=WARP 分流（GitHub 走 NAS 代理）
+  DEPENDS:=+luci-base +redsocks2 +curl +nftables
+endef
+
+define Package/luci-app-warp-split/description
+  把局域网访问 GitHub 的流量用 nftables 重定向到本机 redsocks2，
+  再由 redsocks2 交给 NAS 上 Cloudflare WARP 提供的 SOCKS5。
+  代理不可用时看门狗自动放行直连，恢复后自动接回。
+endef
+
+define Package/luci-app-warp-split/conffiles
+/etc/config/ghproxy
+endef
+
+# 纯脚本包，没有需要编译的内容
+define Build/Compile
+endef
+
+define Package/luci-app-warp-split/install
+	$(INSTALL_DIR) $(1)/etc/config
+	$(INSTALL_CONF) ./files/etc/config/ghproxy $(1)/etc/config/ghproxy
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) ./files/etc/init.d/ghproxy $(1)/etc/init.d/ghproxy
+	$(INSTALL_BIN) ./files/etc/init.d/ghproxy-redsocks $(1)/etc/init.d/ghproxy-redsocks
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	$(INSTALL_BIN) ./files/etc/uci-defaults/90-ghproxy $(1)/etc/uci-defaults/90-ghproxy
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) ./files/usr/bin/ghproxy-action.sh $(1)/usr/bin/ghproxy-action.sh
+	$(INSTALL_BIN) ./files/usr/bin/ghproxy-guard $(1)/usr/bin/ghproxy-guard
+	$(INSTALL_BIN) ./files/usr/bin/ghproxy-refresh $(1)/usr/bin/ghproxy-refresh
+	$(INSTALL_BIN) ./files/usr/bin/ghproxy-status.sh $(1)/usr/bin/ghproxy-status.sh
+	$(INSTALL_DIR) $(1)/www/luci-static/resources/view/ghproxy
+	$(INSTALL_DATA) ./files/www/luci-static/resources/view/ghproxy/status.js $(1)/www/luci-static/resources/view/ghproxy/status.js
+	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
+	$(INSTALL_DATA) ./files/usr/share/luci/menu.d/luci-app-warp-split.json $(1)/usr/share/luci/menu.d/luci-app-warp-split.json
+	$(INSTALL_DIR) $(1)/usr/share/rpcd/acl.d
+	$(INSTALL_DATA) ./files/usr/share/rpcd/acl.d/luci-app-warp-split.json $(1)/usr/share/rpcd/acl.d/luci-app-warp-split.json
+endef
+
+define Package/luci-app-warp-split/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] || { /etc/uci-defaults/90-ghproxy; rm -f /etc/uci-defaults/90-ghproxy; }
+exit 0
+endef
+
+$(eval $(call BuildPackage,luci-app-warp-split))

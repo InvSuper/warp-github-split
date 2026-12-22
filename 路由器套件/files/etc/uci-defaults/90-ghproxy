@@ -1,0 +1,62 @@
+#!/bin/sh
+# 首次安装/首次启动时执行一次：
+#   1. 按 /etc/config/ghproxy 的域名列表创建 dnsmasq 的 IPv4/IPv6 两个地址集
+#   2. 写入看门狗与地址集刷新的定时任务
+#   3. 启用 ghproxy 规则与 ghproxy-redsocks 实例，并停用软件源自带的 redsocks2 实例
+
+[ -x /usr/sbin/redsocks2 ] || exit 0
+
+domains=$(uci -q get ghproxy.main.domain)
+
+# 只有带 nftset 支持的 dnsmasq（通常是 dnsmasq-full）才能把解析结果写进 nft 集合
+if ! dnsmasq --version 2>/dev/null | head -1 | grep -q nftset; then
+	logger -t ghproxy "当前 dnsmasq 不支持 nftset，请安装 dnsmasq-full，否则 IPv4 分流不会生效"
+fi
+
+add_ipset() {
+	local name="$1"
+	local family="$2"
+	local cfg
+
+	uci show dhcp 2>/dev/null | grep -q "\.name='$name'" && return 0
+	uci show dhcp 2>/dev/null | grep -q "nftset='$name'" && return 0
+
+	cfg=$(uci add dhcp ipset)
+	uci set dhcp.$cfg.table='fw4'
+	uci set dhcp.$cfg.table_family='inet'
+	uci set dhcp.$cfg.family="$family"
+	uci set dhcp.$cfg.enabled='1'
+	uci add_list dhcp.$cfg.name="$name"
+	for d in $domains; do
+		uci add_list dhcp.$cfg.domain="$d"
+	done
+	echo "ghproxy: 已创建地址集 $name (family=$family)"
+}
+
+add_ipset gh4 4
+add_ipset gh6 6
+uci commit dhcp
+
+# 定时任务：看门狗每 2 分钟、地址集兜底刷新每 5 分钟，重复执行不会写重复行
+add_cron() {
+	local line="$1"
+	grep -qF "$line" /etc/crontabs/root 2>/dev/null && return 0
+	echo "$line" >> /etc/crontabs/root
+}
+
+mkdir -p /etc/crontabs
+add_cron '*/2 * * * * /usr/bin/ghproxy-guard'
+add_cron '*/5 * * * * /usr/bin/ghproxy-refresh'
+/etc/init.d/cron restart >/dev/null 2>&1
+/etc/init.d/cron enable >/dev/null 2>&1
+
+# 软件源自带的 redsocks2 实例用不到，避免抢占同名端口
+/etc/init.d/redsocks2 stop >/dev/null 2>&1
+/etc/init.d/redsocks2 disable >/dev/null 2>&1
+
+/etc/init.d/ghproxy enable >/dev/null 2>&1
+/etc/init.d/ghproxy start >/dev/null 2>&1
+/etc/init.d/ghproxy-redsocks enable >/dev/null 2>&1
+/etc/init.d/ghproxy-redsocks start >/dev/null 2>&1
+
+exit 0

@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+export WARP_GW_ETC="${TRIM_PKGETC}"
+export WARP_GW_VAR="${TRIM_PKGVAR}"
+export TRIM_SERVICE_PORT="${TRIM_SERVICE_PORT:-18080}"
+PYTHON=/usr/bin/python3
+CONTROL="${TRIM_APPDEST}/server/control.py"
+if [ ! -f "$CONTROL" ]; then
+  # 飞牛更新会临时移走 target；缺代码时的状态/停止不能中断更新。
+  case "${1:-}" in
+    stop) exit 0 ;;
+    status) exit 3 ;;
+  esac
+fi
+case "${1:-}" in
+  start)
+    "$PYTHON" "$CONTROL" start
+    ;;
+  stop)
+    "$PYTHON" "$CONTROL" stop || true
+    ;;
+  status)
+    "$PYTHON" "$CONTROL" status
+    ;;
+  *)
+    echo "支持的操作：start、stop、status" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+    exit 1
+    ;;
+esac

@@ -1,0 +1,16 @@
+appname=warp-gateway
+version=1.2.0
+display_name=WARP 分流网关
+desc=自包含 Cloudflare WARP 局域网代理与 GitHub PAC 管理。空白 x86_64 NAS 可自动初始化；已有 WARP 注册会保留。
+platform=x86
+source=thirdparty
+maintainer=InvSuper
+maintainer_url=https://github.com/InvSuper/warp-github-split
+os_min_version=1.1.8
+desktop_uidir=ui
+desktop_applaunchname=warp-gateway.Application
+service_port=18080
+checkport=true
+ctl_stop=true
+disable_authorization_path=true
+changelog=开源首发：源码去本地信息，WARP 客户端改为构建时从 Cloudflare 官方源下载并校验 SHA256。
