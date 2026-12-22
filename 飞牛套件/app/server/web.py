@@ -17,6 +17,8 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from control import local_ip
+
 APP = Path(__file__).resolve().parent.parent
 ETC = Path(os.environ["WARP_GW_ETC"])
 VAR = Path(os.environ["WARP_GW_VAR"])
@@ -111,10 +113,16 @@ def proxy_test(kind):
         port = settings["http_port"]
     else:
         raise ValueError("未知测试类型")
+    # 代理只监听在局域网地址上（listen_address 或本机第一个 IPv4），
+    # 测试必须连同一个地址，否则 127.0.0.1 会被直接拒绝、误报失败。
+    host = settings.get("listen_address") or local_ip()
+    if host in ("0.0.0.0", "::", ""):
+        host = "127.0.0.1"
+    endpoint = f"{host}:{port}"
     command = [
         "curl", "--silent", "--show-error", "--output", "/dev/null",
         "--max-time", "30", "--write-out", "HTTP %{http_code}，%{time_total} 秒",
-        "--proxy", f"socks5h://127.0.0.1:{port}" if kind == "socks" else f"http://127.0.0.1:{port}",
+        "--proxy", f"socks5h://{endpoint}" if kind == "socks" else f"http://{endpoint}",
         "https://github.com/",
     ]
     result = subprocess.run(command, capture_output=True, text=True, timeout=35)
