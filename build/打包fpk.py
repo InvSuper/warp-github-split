@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把 飞牛套件/ 目录打成飞牛 fnOS 可安装的 .fpk。
+"""把 fnos-app/ 目录打成飞牛 fnOS 可安装的 .fpk。
 
 不依赖飞牛官方的 fnpack：fpk 本身就是 tar.gz，内部结构固定为
 manifest + ICON.PNG + ICON_256.PNG + LICENSE + app.tgz + cmd/ + config/ + wizard/，
@@ -12,7 +12,7 @@ import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "飞牛套件"
+SOURCE = ROOT / "fnos-app"
 DIST = ROOT / "产物"
 FIXED_MTIME = 1766000000
 PAD_WIDTH = 27
@@ -79,7 +79,7 @@ def main():
     values = read_manifest()
     vendor = SOURCE / "app" / "vendor"
     if not (vendor / "cloudflare-mesh_amd64.deb").is_file():
-        raise SystemExit("缺少 app/vendor/cloudflare-mesh_amd64.deb，请先运行 构建/准备WARP客户端.py")
+        raise SystemExit("缺少 app/vendor/cloudflare-mesh_amd64.deb，请先运行 build/准备WARP客户端.py")
     if not (vendor / "cloudflare-mesh_amd64.deb.sha256").is_file():
         raise SystemExit("缺少 app/vendor/cloudflare-mesh_amd64.deb.sha256")
 

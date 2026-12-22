@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从 Cloudflare 官方软件源取无 GUI 版 WARP 客户端（cloudflare-mesh），放进飞牛套件/app/vendor。
+"""从 Cloudflare 官方软件源取无 GUI 版 WARP 客户端（cloudflare-mesh），放进fnos-app/app/vendor。
 
 不把 Cloudflare 的二进制提交进本仓库：构建时现取、现校验，包里只保留本次构建用到的版本。
 """
@@ -11,7 +11,7 @@ from pathlib import Path
 INDEX = "https://pkg.cloudflareclient.com/dists/bookworm/main/binary-amd64/Packages"
 BASE = "https://pkg.cloudflareclient.com/"
 ROOT = Path(__file__).resolve().parents[1]
-VENDOR = ROOT / "飞牛套件" / "app" / "vendor"
+VENDOR = ROOT / "fnos-app" / "app" / "vendor"
 
 
 def fetch(url):

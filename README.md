@@ -7,7 +7,7 @@
 - 路由器侧：`luci-app-warp-split_<版本>-r<修订>_<架构>.apk`（ImmortalWRT / OpenWrt，LuCI 里多一个「GitHub 分流」页面）
 
 > 适合人群：GitHub 网页/API 经常转圈、但不想让整台路由器走全局代理，且**有多台设备或装不了客户端的设备**的人。
-> 如果只有一台电脑要上 GitHub，直接在本机装客户端更省事，见 [部署指南](文档/部署指南.md) 的「只有一台设备？先别装这套」。
+> 如果只有一台电脑要上 GitHub，直接在本机装客户端更省事，见 [部署指南](docs/部署指南.md) 的「只有一台设备？先别装这套」。
 
 ---
 
@@ -88,7 +88,7 @@ Cloudflare WARP 能通，但把整网流量都塞进 WARP 会拖慢内网、影�
    然后进 LuCI →「服务」→「GitHub 分流」，把 **NAS 地址** 改成你的 NAS IP，点「保存并应用」。
 4. 回页面点「测试代理」，看到「NAS 代理可用」即成功；客户端清一下 DNS 缓存再打开 GitHub。
 
-详细步骤、端口说明、排错见 [文档/部署指南.md](文档/部署指南.md)。
+详细步骤、端口说明、排错见 [docs/部署指南.md](docs/部署指南.md)。
 
 ## 七、默认端口
 
@@ -114,10 +114,10 @@ Cloudflare WARP 能通，但把整网流量都塞进 WARP 会拖慢内网、影�
 ## 九、目录结构
 
 ```
-飞牛套件/       飞牛 fpk 的源码（Python 标准库 + 原生 HTML，无第三方依赖）
-路由器套件/     OpenWrt 软件包源码（init 脚本 + LuCI 页面）
-构建/           打包脚本（fpk 自建；apk 用 OpenWrt SDK）
-文档/           原理、部署、免责声明
+fnos-app/       飞牛 fpk 的源码（Python 标准库 + 原生 HTML，无第三方依赖）
+openwrt-package/     OpenWrt 软件包源码（init 脚本 + LuCI 页面）
+build/           打包脚本（fpk 自建；apk 用 OpenWrt SDK）
+docs/           原理、部署、免责声明
 .github/        打 tag 自动编译并发布 Release
 ```
 
@@ -128,7 +128,7 @@ Cloudflare WARP 能通，但把整网流量都塞进 WARP 会拖慢内网、影�
 - 本仓库**不包含** Cloudflare 的客户端二进制：构建 fpk 时从 Cloudflare 官方软件源下载并校验 SHA256，版权归 Cloudflare 所有。
 - 使用本项目造成的任何直接或间接后果由使用者自行承担。
 
-完整声明见 [文档/免责声明.md](文档/免责声明.md)。
+完整声明见 [docs/免责声明.md](docs/免责声明.md)。
 
 ## 十一、许可
 
