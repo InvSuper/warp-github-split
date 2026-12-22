@@ -30,6 +30,29 @@ BUNDLED_CLIENT = APP / "vendor" / "cloudflare-mesh_amd64.deb"
 BUNDLED_SHA256 = APP / "vendor" / "cloudflare-mesh_amd64.deb.sha256"
 SETUP_MARKER = ETC / "warp-initialized"
 
+# 安装时备份、卸载时要还原回去的系统文件（备份名 -> 目标路径）
+_RESTORE_TARGETS = [
+    ("config", Path("/etc/privoxy/config")),
+    ("github.pac", Path("/var/www/pac/github.pac")),
+]
+
+
+def _apt(action, *packages):
+    """调用 apt-get 且不让失败中断卸载；返回值写入卸载日志便于排查。"""
+    try:
+        result = subprocess.run(
+            ["apt-get", action, "-y", *packages],
+            capture_output=True, text=True, timeout=600,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        print("apt-get %s %s 失败：%s" % (action, " ".join(packages), exc))
+        return False
+    if result.returncode != 0:
+        tail = (result.stderr or result.stdout or "").strip().splitlines()[-3:]
+        print("apt-get %s %s 未成功：%s" % (action, " ".join(packages), " / ".join(tail)))
+        return False
+    return True
+
 
 def client_sha256():
     """校验值由构建脚本从 Cloudflare 官方源取得，源码里不写死客户端版本。"""
@@ -366,25 +389,65 @@ def command_apply(_):
 
 
 def command_uninstall(_):
+    """彻底卸载：把系统改回安装前的样子。
+
+    顺序很重要：先停服务、清私有配置，再还原安装时备份的系统文件，
+    最后才卸掉本套件自己安装的客户端与依赖，避免依赖被提前移除导致清理失败。
+    """
+    # 1. 停用并删除本套件的 systemd 单元
     systemctl("disable", "--now", *UNITS)
     (VAR / "web.pid").unlink(missing_ok=True)
     for unit in UNITS:
         (UNIT_DIR / unit).unlink(missing_ok=True)
+
+    # 2. 删除本套件生成的 privoxy 配置
     PRIVOXY_CONFIG.unlink(missing_ok=True)
+
+    # 3. 还原安装时备份过的系统文件：原有代理单元、privoxy 主配置、旧 PAC 文件
     backup = ETC / "迁移前备份"
-    restored = []
+    restored_units = []
+    restored_files = []
     for name in LEGACY + ["privoxy.service"]:
         source = backup / name
         if source.exists():
             shutil.copy2(source, UNIT_DIR / name)
-            restored.append(name)
+            restored_units.append(name)
+    for name, target in _RESTORE_TARGETS:
+        source = backup / name
+        if source.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            restored_files.append(str(target))
     systemctl("daemon-reload")
-    for name in restored:
+    for name in restored_units:
         systemctl("enable", "--now", name)
+
+    # 4. 卸掉本套件安装的 WARP 客户端（会连带删除其免费注册，回到安装前）
     if (VAR / "client-installed-by-app").exists():
-        # Cloudflare 官方 postrm 会删除注册目录，套件卸载只停服务，保留账号。
-        systemctl("disable", "--now", "warp-svc")
-    print("已移除套件服务并恢复原代理；WARP 客户端和注册数据均保留。")
+        for package in ("cloudflare-warp", "cloudflare-mesh"):
+            if package_installed(package):
+                _apt("remove", package)
+        (VAR / "client-installed-by-app").unlink(missing_ok=True)
+
+    # 5. 卸掉本套件补装的依赖（安装前本来就有就不会被记录）
+    deps = VAR / "dependencies-installed-by-app"
+    if deps.exists():
+        names = deps.read_text(encoding="utf-8").split()
+        if names:
+            _apt("remove", *names)
+        deps.unlink(missing_ok=True)
+
+    # 6. 清掉本套件写在配置/数据目录里的文件
+    for name in ("auth.json", "settings.json", "privoxy.conf", "privoxy.base.conf", "warp-initialized"):
+        (ETC / name).unlink(missing_ok=True)
+    shutil.rmtree(backup, ignore_errors=True)
+
+    detail = "已恢复安装前的系统状态"
+    if restored_units:
+        detail += "；已重新启用原有服务：" + "、".join(restored_units)
+    if restored_files:
+        detail += "；已还原文件：" + "、".join(restored_files)
+    print(detail + "。")
 
 
 def command_status_json(_):

@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-warp-split
-PKG_VERSION:=1.2.1
+PKG_VERSION:=1.2.2
 PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=InvSuper <https://github.com/InvSuper>
@@ -54,6 +54,31 @@ endef
 define Package/luci-app-warp-split/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] || { /etc/uci-defaults/90-ghproxy; rm -f /etc/uci-defaults/90-ghproxy; }
+exit 0
+endef
+
+# 卸载即还原：停服务、删规则与定时任务、清 dnsmasq 地址集、
+# 恢复安装前被停用的 redsocks2 实例，最后重载防火墙。
+define Package/luci-app-warp-split/postrm
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] || {
+	/etc/init.d/ghproxy-redsocks stop >/dev/null 2>&1
+	/etc/init.d/ghproxy-redsocks disable >/dev/null 2>&1
+	/etc/init.d/ghproxy stop >/dev/null 2>&1
+	/etc/init.d/ghproxy disable >/dev/null 2>&1
+	rm -f /etc/nftables.d/30-github-proxy.nft
+	sed -i '/ghproxy-guard/d;/ghproxy-refresh/d' /etc/crontabs/root 2>/dev/null
+	/etc/init.d/cron restart >/dev/null 2>&1
+	for s in $$(uci show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.]*\)\.name='gh[46]'/\1/p"); do
+		uci -q delete "dhcp.$$s"
+	done
+	uci -q commit dhcp
+	rm -f /etc/config/ghproxy
+	/etc/init.d/dnsmasq restart >/dev/null 2>&1
+	/etc/init.d/redsocks2 enable >/dev/null 2>&1
+	/etc/init.d/redsocks2 start >/dev/null 2>&1
+	fw4 restart >/dev/null 2>&1
+}
 exit 0
 endef
 
