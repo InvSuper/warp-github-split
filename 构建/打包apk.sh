@@ -1,10 +1,13 @@
 #!/bin/sh
 # 用 OpenWrt 官方 SDK 把 路由器套件/ 编译成 .apk
-# 用法：sh 构建/打包apk.sh <target>，例如 sh 构建/打包apk.sh qualcommax/ipq60xx
+# 用法：sh 构建/打包apk.sh <target> <arch>
+#   例：sh 构建/打包apk.sh qualcommax/ipq60xx aarch64_cortex-a53
 # 说明：包内只有 shell 与 LuCI 前端文件，SDK 只负责按目标架构生成 apk 元数据。
+#      多架构产物必须带上架构名，否则同名文件在多任务汇总时会互相覆盖。
 set -eu
 
-TARGET="${1:?用法: 打包apk.sh <target>，例如 x86/64、qualcommax/ipq60xx、ramips/mt7621}"
+TARGET="${1:?用法: 打包apk.sh <target> <arch>}"
+ARCH="${2:?缺少第二个参数：目标架构，例如 x86_64、aarch64_cortex-a53}"
 MIRROR="${SDK_MIRROR:-https://downloads.openwrt.org/snapshots}"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -31,5 +34,8 @@ APK=$(find "$SDK_DIR" -name '*.apk' -path '*luci-app-warp-split*' | head -1)
 [ -n "$APK" ] || { echo "没有生成 apk，请查看上面的编译日志"; exit 1; }
 
 mkdir -p "$ROOT/产物"
-cp "$APK" "$ROOT/产物/"
-echo "== 产物：$ROOT/产物/$(basename "$APK") =="
+VER=$(sed -n 's/^PKG_VERSION:=//p' "$ROOT/路由器套件/Makefile")
+REL=$(sed -n 's/^PKG_RELEASE:=//p' "$ROOT/路由器套件/Makefile")
+OUT="luci-app-warp-split_${VER}-r${REL}_${ARCH}.apk"
+cp "$APK" "$ROOT/产物/$OUT"
+echo "== 产物：$ROOT/产物/$OUT =="
