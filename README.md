@@ -4,7 +4,7 @@
 一台飞牛 NAS 负责 WARP 出口，一台 OpenWrt 路由器负责「挑流量」，两边各装一个包就好。
 
 - NAS 侧：`warp-gateway-<版本>.fpk`（飞牛 fnOS 应用，自带 Cloudflare 官方无 GUI 客户端）
-- 路由器侧：`luci-app-warp-split_<版本>_<架构>.apk`（ImmortalWRT / OpenWrt，LuCI 里多一个「GitHub 分流」页面）
+- 路由器侧：`luci-app-warp-split_<版本>-r<修订>_<架构>.apk`（ImmortalWRT / OpenWrt，LuCI 里多一个「GitHub 分流」页面）
 
 > 适合人群：GitHub 网页/API 经常转圈、但不想让整台路由器走全局代理的人。
 
@@ -77,7 +77,7 @@ Cloudflare WARP 能通，但把整网流量都塞进 WARP 会拖慢内网、影�
 
 1. 到 Releases 下载两个包：
    - `warp-gateway-x.y.z.fpk`
-   - `luci-app-warp-split_x.y.z-1_<架构>.apk`（架构选你路由器的，查看方法：`opkg print-architecture` 或 `apk --print-arch`）
+   - `luci-app-warp-split_1.2.1-r1_<架构>.apk`（架构选你路由器的，查看方法：`opkg print-architecture` 或 `apk --print-arch`）
 2. **NAS**：应用中心 → 手动安装 → 选 fpk → 设置 10 位以上管理密码。
    装完打开 `http://NAS的IP:18080`，确认「WARP 已连接」。
 3. **路由器**：把 apk 传到路由器后安装：
