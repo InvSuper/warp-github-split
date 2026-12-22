@@ -147,6 +147,42 @@ def package_installed(name):
     return r.returncode == 0 and r.stdout.strip() == "installed"
 
 
+_WARP_STATUS_ZH = {
+    "connected": "已连接",
+    "connecting": "正在连接",
+    "disconnected": "未连接",
+    "unable to connect": "无法连接",
+    "no network": "无网络",
+    "unknown": "未知",
+}
+
+_WARP_NETWORK_ZH = {"healthy": "网络正常", "unhealthy": "网络异常"}
+
+
+def zh_warp(text):
+    """把 warp-cli status 的英文输出翻成中文，认不出的行原样保留。"""
+    parts = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        key, sep, value = line.partition(":")
+        if not sep:
+            parts.append(line)
+            continue
+        label = key.strip().lower()
+        value = value.strip()
+        if label in ("status update", "status"):
+            parts.append("状态：" + _WARP_STATUS_ZH.get(value.lower(), value))
+        elif label == "network":
+            parts.append("网络：" + _WARP_NETWORK_ZH.get(value.lower(), value))
+        elif label == "time since last handshake":
+            parts.append("最近握手：" + value + " 前")
+        else:
+            parts.append(key.strip() + "：" + value)
+    return " · ".join(parts) if parts else text
+
+
 def warp_status():
     rc, out, err = run(["warp-cli", "--accept-tos", "status"], timeout=15)
     text = (out + err).strip()
@@ -155,11 +191,11 @@ def warp_status():
         rc, out, err = run(["warp-cli", "--accept-tos", "status"], timeout=15)
         text = (out + err).strip()
     if "Terms of Service" in text:
-        return {"installed": bool(shutil.which("warp-cli")), "connected": False, "detail": text}
+        return {"installed": bool(shutil.which("warp-cli")), "connected": False, "detail": zh_warp(text)}
     return {
         "installed": bool(shutil.which("warp-cli")),
         "connected": rc == 0 and "Connected" in text and "Disconnected" not in text,
-        "detail": text,
+        "detail": zh_warp(text),
     }
 
 

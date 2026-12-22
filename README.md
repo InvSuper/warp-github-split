@@ -6,7 +6,8 @@
 - NAS 侧：`warp-gateway-<版本>.fpk`（飞牛 fnOS 应用，自带 Cloudflare 官方无 GUI 客户端）
 - 路由器侧：`luci-app-warp-split_<版本>-r<修订>_<架构>.apk`（ImmortalWRT / OpenWrt，LuCI 里多一个「GitHub 分流」页面）
 
-> 适合人群：GitHub 网页/API 经常转圈、但不想让整台路由器走全局代理的人。
+> 适合人群：GitHub 网页/API 经常转圈、但不想让整台路由器走全局代理，且**有多台设备或装不了客户端的设备**的人。
+> 如果只有一台电脑要上 GitHub，直接在本机装客户端更省事，见 [部署指南](文档/部署指南.md) 的「只有一台设备？先别装这套」。
 
 ---
 

@@ -72,12 +72,34 @@ chain ghproxy_quic {
 EOF
 }
 
+# 看门狗开关：开则写入每 2 分钟的探测任务，关则删掉该行（地址集刷新任务不受影响）
+sync_cron() {
+	. /lib/functions.sh
+
+	local watchdog
+	config_load ghproxy
+	config_get_bool watchdog main watchdog 1
+
+	mkdir -p /etc/crontabs
+	sed -i '/ghproxy-guard/d' /etc/crontabs/root 2>/dev/null
+	if [ "$watchdog" = "1" ]; then
+		grep -qF '*/2 * * * * /usr/bin/ghproxy-guard' /etc/crontabs/root 2>/dev/null \
+			|| echo '*/2 * * * * /usr/bin/ghproxy-guard' >> /etc/crontabs/root
+	else
+		# 关掉看门狗时清掉降级标记，避免规则停在「已放开直连」的状态
+		rm -f /var/run/ghproxy.down /var/run/ghproxy.fails
+	fi
+	/etc/init.d/cron restart >/dev/null 2>&1
+}
+
 start() {
 	render_rules
+	sync_cron
 }
 
 reload() {
 	render_rules
+	sync_cron
 	fw4 restart >/dev/null 2>&1
 }
 

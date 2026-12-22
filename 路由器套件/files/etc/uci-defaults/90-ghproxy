@@ -45,7 +45,8 @@ add_cron() {
 }
 
 mkdir -p /etc/crontabs
-add_cron '*/2 * * * * /usr/bin/ghproxy-guard'
+watchdog=$(uci -q get ghproxy.main.watchdog)
+[ "$watchdog" = "0" ] || add_cron '*/2 * * * * /usr/bin/ghproxy-guard'
 add_cron '*/5 * * * * /usr/bin/ghproxy-refresh'
 /etc/init.d/cron restart >/dev/null 2>&1
 /etc/init.d/cron enable >/dev/null 2>&1

@@ -52,9 +52,11 @@ function buildTable(st) {
 		row('NAS 代理', (st.nas || '-') + (st.autoproxy == 1 ? '（直连优先）' : '（全部走代理）')),
 		row('地址集元素', 'IPv4 ' + (st.g4 || 0) + ' 条 / IPv6 ' + (st.g6 || 0) + ' 条'),
 		row('命中包数', 'IPv4 ' + (st.pkt4 || 0) + ' / IPv6 ' + (st.pkt6 || 0)),
-		row('看门狗', st.degraded
-			? E('span', { 'style': 'color:#ef6c00;font-weight:bold' }, '已降级（临时放行直连）')
-			: mark(true))
+		row('看门狗', uci.get('ghproxy', 'main', 'watchdog') == '0'
+			? E('span', { 'style': 'color:#616161;font-weight:bold' }, '已关闭（代理故障时不会自动回退）')
+			: (st.degraded
+				? E('span', { 'style': 'color:#ef6c00;font-weight:bold' }, '已降级（临时放行直连）')
+				: mark(true)))
 	]);
 }
 
@@ -144,6 +146,12 @@ return view.extend({
 			'看门狗每 2 分钟探测一次，连续失败达到该次数即自动回退直连；恢复后自动接回代理');
 		o.datatype = 'uinteger';
 		o.default = '2';
+		o.depends('watchdog', '1');
+
+		o = s.option(form.Flag, 'watchdog', '启用看门狗',
+			'打开后自动写入每 2 分钟的探测计划任务，NAS 代理不可用时放行直连、恢复后自动接回；关闭则删除该计划任务');
+		o.default = '1';
+		o.rmempty = false;
 
 		o = s.option(form.DynamicList, 'domain', '需要分流的域名',
 			'按域名后缀匹配，其解析出的 IPv4/IPv6 都会进对应地址集');
