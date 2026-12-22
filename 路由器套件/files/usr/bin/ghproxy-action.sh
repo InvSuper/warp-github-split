@@ -44,6 +44,13 @@ refresh)
 	/usr/bin/ghproxy-refresh
 	echo "地址集已刷新"
 	;;
+rebuild)
+	# 清空后用当前 DNS 结果重新填充，用于清掉混进来的污染 IP
+	nft flush set inet fw4 gh4 2>/dev/null
+	nft flush set inet fw4 gh6 2>/dev/null
+	/usr/bin/ghproxy-refresh
+	echo "地址集已清空并按当前解析重建"
+	;;
 *)
 	echo "未知动作: $1"
 	exit 1

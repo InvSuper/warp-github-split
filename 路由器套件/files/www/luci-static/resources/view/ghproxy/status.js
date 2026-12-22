@@ -23,6 +23,18 @@ function row(name, value) {
 	]);
 }
 
+function shortList(value, limit) {
+	if (!value)
+		return E('span', { 'style': 'color:#c62828' }, '空（等待 DNS 解析，可点「清空并重建地址集」）');
+
+	var items = String(value).split(/\s+/).filter(Boolean);
+	var text = items.slice(0, limit).join('、');
+	if (items.length > limit)
+		text += ' … 共 ' + items.length + ' 条';
+
+	return E('span', { 'style': 'font-family:monospace;word-break:break-all' }, text);
+}
+
 function buildTable(st) {
 	var switchState;
 	if (!st.enabled)
@@ -51,6 +63,8 @@ function buildTable(st) {
 		row('当前路径', E('span', { 'style': 'color:' + mo[1] + ';font-weight:bold' }, mo[0])),
 		row('NAS 代理', (st.nas || '-') + (st.autoproxy == 1 ? '（直连优先）' : '（全部走代理）')),
 		row('地址集元素', 'IPv4 ' + (st.g4 || 0) + ' 条 / IPv6 ' + (st.g6 || 0) + ' 条'),
+		row('IPv4 集合内容', shortList(st.list4, 12)),
+		row('IPv6 集合内容', shortList(st.list6, 6)),
 		row('命中包数', 'IPv4 ' + (st.pkt4 || 0) + ' / IPv6 ' + (st.pkt6 || 0)),
 		row('看门狗', uci.get('ghproxy', 'main', 'watchdog') == '0'
 			? E('span', { 'style': 'color:#616161;font-weight:bold' }, '已关闭（代理故障时不会自动回退）')
@@ -87,7 +101,8 @@ return view.extend({
 				E('button', { 'class': 'btn cbi-button cbi-button-action', 'click': ui.createHandlerFn(this, function() { return act('test'); }) }, '测试代理'),
 				E('button', { 'class': 'btn cbi-button cbi-button-apply', 'click': ui.createHandlerFn(this, function() { return act('enable'); }) }, '启用分流'),
 				E('button', { 'class': 'btn cbi-button cbi-button-reset', 'click': ui.createHandlerFn(this, function() { return act('disable'); }) }, '关闭分流'),
-				E('button', { 'class': 'btn cbi-button', 'click': ui.createHandlerFn(this, function() { return act('refresh'); }) }, '刷新地址集')
+				E('button', { 'class': 'btn cbi-button', 'click': ui.createHandlerFn(this, function() { return act('refresh'); }) }, '刷新地址集'),
+				E('button', { 'class': 'btn cbi-button cbi-button-reset', 'click': ui.createHandlerFn(this, function() { return act('rebuild'); }) }, '清空并重建地址集')
 			])
 		]);
 

@@ -24,6 +24,12 @@ rule6=$(nft list chain inet fw4 ghproxy_dstnat6 2>/dev/null | grep -c "redirect 
 g4=$(nft list set inet fw4 gh4 2>/dev/null | tr ',' '\n' | grep -c -E '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+')
 g6=$(nft list set inet fw4 gh6 2>/dev/null | tr ',' '\n' | grep -c -E '[0-9a-fA-F]+:[0-9a-fA-F:]+')
 
+# 地址集当前内容（空格分隔），供页面直接展示，便于人工核对是否混入了污染 IP
+list4=$(nft list set inet fw4 gh4 2>/dev/null | tr -d ' \n\t' \
+	| sed -n 's/.*elements={\([^}]*\)}.*/\1/p' | tr ',' ' ')
+list6=$(nft list set inet fw4 gh6 2>/dev/null | tr -d ' \n\t' \
+	| sed -n 's/.*elements={\([^}]*\)}.*/\1/p' | tr ',' ' ')
+
 pkt4=$(nft list chain inet fw4 ghproxy_dstnat 2>/dev/null | sed -n 's/.*counter packets \([0-9]*\).*/\1/p' | head -1)
 pkt6=$(nft list chain inet fw4 ghproxy_dstnat6 2>/dev/null | sed -n 's/.*counter packets \([0-9]*\).*/\1/p' | head -1)
 
@@ -58,6 +64,7 @@ if [ -z "$mode" ]; then
 	echo "$mode|$now" > "$MODE_CACHE"
 fi
 
-printf '{"enabled":%d,"running":%d,"port4":%d,"port6":%d,"rule4":%d,"rule6":%d,"g4":%d,"g6":%d,"pkt4":%s,"pkt6":%s,"degraded":%d,"autoproxy":%s,"nas":"%s:%s","mode":"%s"}\n' \
+printf '{"enabled":%d,"running":%d,"port4":%d,"port6":%d,"rule4":%d,"rule6":%d,"g4":%d,"g6":%d,"pkt4":%s,"pkt6":%s,"degraded":%d,"autoproxy":%s,"nas":"%s:%s","mode":"%s","list4":"%s","list6":"%s"}\n' \
 	"$enabled" "$running" "$port4" "$port6" "$rule4" "$rule6" "$g4" "$g6" \
-	"${pkt4:-0}" "${pkt6:-0}" "$degraded" "$autoproxy" "$nas_host" "$nas_port" "$mode"
+	"${pkt4:-0}" "${pkt6:-0}" "$degraded" "$autoproxy" "$nas_host" "$nas_port" "$mode" \
+	"${list4:-}" "${list6:-}"
