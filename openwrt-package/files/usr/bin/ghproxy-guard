@@ -9,6 +9,8 @@ config_get nas_host main nas_host '192.168.1.100'
 config_get nas_port main nas_port '40001'
 config_get lp main local_port '12345'
 config_get threshold main fail_threshold '2'
+# 探测超时：WARP 只是慢时不应判故障，默认给足 25 秒
+config_get probe_timeout main probe_timeout '25'
 
 [ "$enabled" = "1" ] || exit 0
 
@@ -22,13 +24,15 @@ local_ok() {
 
 proxy_ok() {
 	local_ok || return 1
-	curl -s -o /dev/null --max-time 10 --socks5-hostname "$nas_host:$nas_port" https://api.github.com/zen
+	curl -s -o /dev/null --max-time "$probe_timeout" --socks5-hostname "$nas_host:$nas_port" https://api.github.com/zen
 }
 
 if proxy_ok; then
 	rm -f "$FAILS"
 	[ -f "$STATE" ] || exit 0
 	/etc/init.d/ghproxy reload >/dev/null 2>&1
+	# fw4 重载会清空地址集，立刻补一次刷新，避免恢复后有几分钟空窗
+	/usr/bin/ghproxy-refresh >/dev/null 2>&1
 	rm -f "$STATE"
 	logger -t ghproxy "NAS 代理已恢复，重新接管 GitHub 分流"
 else
