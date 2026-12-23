@@ -124,6 +124,11 @@ return view.extend({
 
 		var o = s.option(form.Flag, 'enabled', '启用分流');
 		o.default = '1';
+
+		o = s.option(form.Flag, 'advanced_ui', '显示高级设置',
+			'展开后可调整本地端口、各类超时与判定次数');
+		o.default = '0';
+		o.rmempty = false;
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'nas_host', 'NAS 地址',
@@ -140,10 +145,12 @@ return view.extend({
 		o = s.option(form.Value, 'local_port', 'IPv4 本地监听端口');
 		o.datatype = 'port';
 		o.default = '12345';
+		o.depends('advanced_ui', '1');
 
 		o = s.option(form.Value, 'local_port6', 'IPv6 本地监听端口');
 		o.datatype = 'port';
 		o.default = '12346';
+		o.depends('advanced_ui', '1');
 
 		o = s.option(form.ListValue, 'autoproxy', '代理策略');
 		o.value('1', '直连优先：能直连就直连，超时才转代理');
@@ -156,12 +163,21 @@ return view.extend({
 		o.datatype = 'uinteger';
 		o.default = '8';
 		o.depends('autoproxy', '1');
+		o.depends('advanced_ui', '1');
 
 		o = s.option(form.Value, 'fail_threshold', '代理异常判定次数（次）',
 			'看门狗每 2 分钟探测一次，连续失败达到该次数即自动回退直连；恢复后自动接回代理');
 		o.datatype = 'uinteger';
 		o.default = '2';
 		o.depends('watchdog', '1');
+		o.depends('advanced_ui', '1');
+
+		o = s.option(form.Value, 'probe_timeout', '代理探测超时（秒）',
+			'看门狗每次探测 NAS 代理的最长等待时间；WARP 较慢时调大可避免误判降级');
+		o.datatype = 'uinteger';
+		o.default = '25';
+		o.depends('watchdog', '1');
+		o.depends('advanced_ui', '1');
 
 		o = s.option(form.Flag, 'watchdog', '启用看门狗',
 			'打开后自动写入每 2 分钟的探测计划任务，NAS 代理不可用时放行直连、恢复后自动接回；关闭则删除该计划任务');
