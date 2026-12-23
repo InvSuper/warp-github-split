@@ -183,6 +183,32 @@ def zh_warp(text):
     return " · ".join(parts) if parts else text
 
 
+def warp_meta():
+    """隧道诊断信息：协议、接入点、延迟、丢包、最近握手。取不到就返回空串。"""
+    try:
+        out = subprocess.run(["warp-cli", "--accept-tos", "tunnel", "stats"],
+                             capture_output=True, text=True, timeout=6).stdout
+    except Exception:
+        return ""
+
+    parts = []
+    for line in out.splitlines():
+        line = line.strip()
+        if line.startswith("Tunnel Protocol:"):
+            parts.append("协议 " + line.split(":", 1)[1].strip())
+        elif line.startswith("Endpoints:"):
+            ep = line.split(":", 1)[1].strip().split(",")[0].strip()
+            if ep:
+                parts.append("接入点 " + ep)
+        elif line.startswith("Estimated latency:"):
+            parts.append("延迟 " + line.split(":", 1)[1].strip())
+        elif line.startswith("Estimated loss:"):
+            parts.append("丢包 " + line.split(":", 1)[1].strip())
+        elif line.startswith("Time since last handshake:"):
+            parts.append("最近握手 " + line.split(":", 1)[1].strip() + " 前")
+    return " · ".join(parts)
+
+
 def warp_status():
     rc, out, err = run(["warp-cli", "--accept-tos", "status"], timeout=15)
     text = (out + err).strip()
@@ -192,10 +218,16 @@ def warp_status():
         text = (out + err).strip()
     if "Terms of Service" in text:
         return {"installed": bool(shutil.which("warp-cli")), "connected": False, "detail": zh_warp(text)}
+    connected = rc == 0 and "Connected" in text and "Disconnected" not in text
+    detail = zh_warp(text)
+    if connected:
+        meta = warp_meta()
+        if meta:
+            detail += " · " + meta
     return {
         "installed": bool(shutil.which("warp-cli")),
-        "connected": rc == 0 and "Connected" in text and "Disconnected" not in text,
-        "detail": zh_warp(text),
+        "connected": connected,
+        "detail": detail,
     }
 
 

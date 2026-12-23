@@ -1,5 +1,5 @@
 appname=warp-gateway
-version=1.2.3
+version=1.2.4
 display_name=WARP 分流网关
 desc=自包含 Cloudflare WARP 局域网代理与 GitHub PAC 管理。空白 x86_64 NAS 可自动初始化；已有 WARP 注册会保留。
 platform=x86
@@ -13,4 +13,4 @@ service_port=18080
 checkport=true
 ctl_stop=true
 disable_authorization_path=true
-changelog=1.2.3：WARP 状态改为中文显示并显示最后更新时间；路由器新增看门狗开关（开关即增删计划任务）；文档新增「只有一台设备时先别装这套」。
+changelog=1.2.4：WARP 状态行补充只读诊断信息——隧道协议、接入点、延迟、丢包、最近握手时间，便于排障。
