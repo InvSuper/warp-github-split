@@ -15,47 +15,84 @@ trap 'rm -rf "$WORK"' EXIT
 
 echo "== 目标：$TARGET =="
 
-# 下载封装：官方 CDN 上有两个坑——HTTP/2 会报 "curl: (92) PROTOCOL_ERROR"，
-# HTTP/1.1 又可能传输中途断流（curl exit 18）。SDK 包有一两百 MB，断了白下。
-# 处理方式：HTTP/1.1 + 断点续传（-C -）+ 每镜像 4 次重试 + 失败后切镜像。
+# 下载封装：GitHub 托管 runner 到 downloads.openwrt.org / USTC 的长连接很不稳定
+# （HTTP/2 报 92 PROTOCOL_ERROR，HTTP/1.1 传几十 MB 后中断，续传也卡在同一位置）。
+# 因此改为按 Range 分块下载，每块 4MB 单独重试：断了只损失一块，代价可控。
 MIRRORS="$MIRROR https://mirrors.ustc.edu.cn/openwrt/snapshots"
+CHUNK=4194304
+PART="$WORK/.part"
+
+# 取远端文件大小（content-length），带 -L 以跟随镜像跳转
+remote_size() {
+	for _base in $MIRRORS; do
+		_sz=$(curl -fsSL --http1.1 --connect-timeout 20 -I "$_base$1" 2>/dev/null \
+			| tr -d '\r' | awk 'tolower($1) == "content-length:" { print $2 }' | tail -1)
+		if [ -n "$_sz" ]; then
+			echo "$_sz"
+			return 0
+		fi
+	done
+	return 1
+}
 
 fetch_path() {
 	_rel="$1"
 	_out="$2"
-	for _base in $MIRRORS; do
-		rm -f "$_out"
-		_i=0
-		_prev=0
-		while [ "$_i" -lt 5 ]; do
-			_i=$((_i + 1))
-			_have=$([ -f "$_out" ] && wc -c < "$_out" 2>/dev/null | tr -d ' ' || echo 0)
-			echo "== 下载 $_rel（$_base）第 $_i 次，已有 ${_have} 字节 =="
-			curl -fsSL --http1.1 --connect-timeout 20 --speed-limit 20480 --speed-time 30 \
-				-C - -o "$_out" "$_base$_rel" && return 0
-			_rc=$?
-			_now=$([ -f "$_out" ] && wc -c < "$_out" 2>/dev/null | tr -d ' ' || echo 0)
-			echo "== curl 退出码 $_rc，本次已到 ${_now} 字节 =="
-			# 续传点固定在同一位置反复失败时，删掉重下，避免一直卡在同一点
-			if [ "$_now" = "$_prev" ]; then
-				echo "== 进度没有增长，丢弃已下载内容后重来 =="
-				rm -f "$_out"
+
+	_len=$(remote_size "$_rel") || _len=""
+	if [ -z "$_len" ]; then
+		# 拿不到大小（如分块传输）时退回整文件下载
+		for _base in $MIRRORS; do
+			if curl -fsSL --http1.1 --connect-timeout 20 -o "$_out" "$_base$_rel"; then
+				return 0
 			fi
-			_prev="$_now"
-			sleep 5
+			echo "== 整文件下载失败（$_base），换镜像 =="
 		done
-		echo "== 该镜像多次失败，切换下一个：$_base =="
+		return 1
+	fi
+	if [ "$_len" = "0" ]; then
+		echo "== 远端返回 0 字节：$_rel =="
+		return 1
+	fi
+	echo "== 下载 $_rel：$_len 字节，每块 $CHUNK =="
+
+	: > "$_out"
+	_start=0
+	while [ "$_start" -lt "$_len" ]; do
+		_end=$((_start + CHUNK - 1))
+		if [ "$_end" -ge "$_len" ]; then
+			_end=$((_len - 1))
+		fi
+		_ok=0
+		for _base in $MIRRORS; do
+			_try=0
+			while [ "$_try" -lt 3 ]; do
+				_try=$((_try + 1))
+				if curl -fsSL --http1.1 --connect-timeout 20 --max-time 180 \
+					-r "$_start-$_end" -o "$PART" "$_base$_rel"; then
+					cat "$PART" >> "$_out"
+					_ok=1
+					break
+				fi
+				echo "== 分块 $_start-$_end 第 $_try 次失败（$_base）=="
+				sleep 2
+			done
+			if [ "$_ok" = "1" ]; then
+				break
+			fi
+		done
+		if [ "$_ok" != "1" ]; then
+			echo "== 分块 $_start-$_end 所有镜像均失败 =="
+			rm -f "$PART"
+			return 1
+		fi
+		_start=$((_end + 1))
 	done
 
-	# curl 全部失败时用 wget 再试一轮（它对长连接的处理与 curl 不同）
-	command -v wget >/dev/null 2>&1 || return 1
-	for _base in $MIRRORS; do
-		rm -f "$_out"
-		echo "== 改用 wget 下载（$_base）=="
-		wget -q -c --tries=5 --timeout=30 --waitretry=5 -O "$_out" "$_base$_rel" && return 0
-		echo "== wget 失败 =="
-	done
-	return 1
+	rm -f "$PART"
+	_final=$(wc -c < "$_out" | tr -d ' ')
+	echo "== 下载完成：$_final / $_len 字节 =="
+	[ "$_final" = "$_len" ]
 }
 
 fetch_path "/targets/$TARGET/" "$WORK/index.html" || { echo "无法获取 SDK 索引：$TARGET"; exit 1; }
