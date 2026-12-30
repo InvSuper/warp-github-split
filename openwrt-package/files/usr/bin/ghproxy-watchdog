@@ -1,0 +1,124 @@
+#!/bin/sh
+# crond 取证与自愈守护程序（由 procd 托管，不依赖 crond 本身）
+#
+# 背景：2026-12-30 02:08 起 OpenWrt 的 crond 进程存活但整体停止调度，
+#       持续 19 小时无任何任务执行，且不产生任何日志，导致 GitHub 分流看门狗
+#       无法自愈、规则长时间缺失。本守护程序负责：
+#   1) 每分钟检查 crond 是否真的还在调度任务（用 /var/run/cron.beat 心跳判定）；
+#   2) 停摆时把现场写入 /var/log/ghproxy-watchdog.log（进程状态/wchan/内核栈/最近日志）；
+#   3) 自动重启 cron，并立即执行一次分流自愈，避免规则长期缺失；
+#   4) 健康时每 30 分钟记一次心跳，证明守护程序自身在运行。
+#
+# 用法：ghproxy-watchdog            常驻循环（procd 托管）
+#       ghproxy-watchdog --once     只跑一轮，用于人工验证
+
+LOG=/var/log/ghproxy-watchdog.log
+BEAT=/var/run/cron.beat
+RESTART_MARK=/var/run/cron.restart.ts
+MAXLOG=400
+STALE=180          # 心跳超过 180 秒未更新即判定停摆
+COOLDOWN=300       # 两次重启的最小间隔，避免反复重启
+
+log() {
+	printf '[%s] %s\n' "$(date '+%F %T')" "$1" >> "$LOG"
+	_n=$(wc -l < "$LOG" 2>/dev/null)
+	[ "${_n:-0}" -gt "$MAXLOG" ] && { tail -n "$MAXLOG" "$LOG" > "$LOG.tmp"; mv "$LOG.tmp" "$LOG"; }
+}
+
+mtime_of() {
+	date -r "$1" +%s 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0
+}
+
+beat_age() {
+	[ -f "$BEAT" ] || { echo 999999; return; }
+	echo $(( $(date +%s) - $(mtime_of "$BEAT") ))
+}
+
+cron_pid() {
+	cat /var/run/crond.pid 2>/dev/null
+}
+
+# 确保心跳任务存在：每分钟 touch 一次，用来判断 crond 是否还在调度
+# 正常由 init.d/ghproxy 的标记块写入；此处只做兜底，避免重复追加
+ensure_beat_cron() {
+	grep -qF 'touch /var/run/cron.beat' /etc/crontabs/root 2>/dev/null && return 0
+	mkdir -p /etc/crontabs
+	echo '* * * * * touch /var/run/cron.beat' >> /etc/crontabs/root
+	/etc/init.d/cron restart >/dev/null 2>&1
+	log "已补写 cron 心跳任务并重启 cron"
+}
+
+dump_snapshot() {
+	_p=$(cron_pid)
+	log "===== 取证快照 ====="
+	log "date=$(date '+%F %T %Z') uptime=$(cut -d' ' -f1 /proc/uptime)s"
+	log "crond_pid=${_p:-缺失} beat_age=$(beat_age)s"
+	log "crontab=$(ls -l /etc/crontabs/root 2>&1 | tr -s ' ')"
+	if [ -n "$_p" ] && [ -r "/proc/$_p/stat" ]; then
+		log "stat=$(cut -d' ' -f1-5 /proc/$_p/stat 2>/dev/null)"
+		log "wchan=$(cat /proc/$_p/wchan 2>/dev/null)"
+		log "stack=$(cat /proc/$_p/stack 2>/dev/null | tr '\n' ';')"
+	fi
+	log "ps_crond=$(ps | grep '[c]rond' | tr '\n' ';')"
+	log "recent_log=$(logread 2>/dev/null | tail -12 | tr '\n' '|')"
+	log "===================="
+}
+
+check_once() {
+	age=$(beat_age)
+	p=$(cron_pid)
+	st=""
+	[ -n "$p" ] && [ -r "/proc/$p/stat" ] && st=$(awk '{print $3}' /proc/$p/stat)
+	bad=""
+	if [ -z "$p" ]; then
+		bad="pid_missing"
+	elif [ -z "$st" ]; then
+		bad="proc_missing"
+	else
+		case "$st" in
+			D|Z) bad="state_$st" ;;
+		esac
+	fi
+	[ -z "$bad" ] && [ "$age" -ge "$STALE" ] && bad="beat_stale_${age}s"
+
+	if [ -z "$bad" ]; then
+		h=$(date +%M)
+		if [ "$h" = "00" ] || [ "$h" = "30" ]; then
+			log "心跳正常：crond pid=$p state=$st beat=${age}s"
+		fi
+		return 0
+	fi
+
+	log "检测到 crond 异常：$bad"
+	dump_snapshot
+	last=$(mtime_of "$RESTART_MARK")
+	if [ $(( $(date +%s) - last )) -ge "$COOLDOWN" ]; then
+		/etc/init.d/cron restart >/dev/null 2>&1
+		touch "$RESTART_MARK"
+		sleep 3
+		touch "$BEAT" 2>/dev/null
+		/usr/bin/ghproxy-guard >/dev/null 2>&1
+		log "已重启 cron，并执行一次分流自愈"
+		[ -x /usr/bin/ghproxy-notify ] && /usr/bin/ghproxy-notify \
+			"OpenWrt 计划任务停摆已自动恢复" \
+			"检测到 crond 调度停摆（${bad}），已自动重启 cron 并执行一次分流自愈。\ncrond PID：${p:-缺失}\n时间：$(date '+%F %T')\n详情见 /var/log/ghproxy-watchdog.log" &
+	else
+		log "处于重启冷却期，本轮只取证不重启"
+	fi
+}
+
+ensure_beat_cron
+
+# 首次启动时给心跳一个基线，避免把"cron 还没跑过第一次"误判成停摆
+[ -f "$BEAT" ] || touch "$BEAT"
+
+if [ "$1" = "--once" ]; then
+	check_once
+	exit 0
+fi
+
+log "守护程序启动（每 60 秒检查一次，心跳阈值 ${STALE}s）"
+while true; do
+	check_once
+	sleep 60
+done

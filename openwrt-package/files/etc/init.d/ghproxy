@@ -72,7 +72,14 @@ chain ghproxy_quic {
 EOF
 }
 
-# 看门狗开关：开则写入每 2 分钟的探测任务，关则删掉该行（地址集刷新任务不受影响）
+# 计划任务写在 /etc/crontabs/root 末尾的标记块内，整体删除重建。
+# busybox crond 要求 /etc/crontabs 下文件名必须是真实用户名，无法另建独立文件；
+# 而历史做法是「删单行 + 追加到末尾」，会把用户原有的注释和命令拆散。
+# 现在改为带标记的整块维护，且永远落在文件末尾，用户内容一律不碰。
+CRON_FILE=/etc/crontabs/root
+CRON_BEGIN='#WARP-SPLIT-BEGIN'
+CRON_END='#WARP-SPLIT-END'
+
 sync_cron() {
 	. /lib/functions.sh
 
@@ -81,29 +88,53 @@ sync_cron() {
 	config_get_bool watchdog main watchdog 1
 
 	mkdir -p /etc/crontabs
-	sed -i '/ghproxy-guard/d' /etc/crontabs/root 2>/dev/null
-	if [ "$watchdog" = "1" ]; then
-		grep -qF '*/2 * * * * /usr/bin/ghproxy-guard' /etc/crontabs/root 2>/dev/null \
-			|| echo '*/2 * * * * /usr/bin/ghproxy-guard' >> /etc/crontabs/root
-	else
-		# 关掉看门狗时清掉降级标记，避免规则停在「已放开直连」的状态
-		rm -f /var/run/ghproxy.down /var/run/ghproxy.fails
-	fi
-	/etc/init.d/cron restart >/dev/null 2>&1
+	# 内容没变就不重启 cron，减少 crond 重载次数（历史上高频重载不利于排查）
+	local old_sum new_sum
+	old_sum=$(md5sum "$CRON_FILE" 2>/dev/null | cut -d' ' -f1)
+	# 删掉旧的标记块（以及历史版本遗留的散行），用户自己的行与注释不动
+	sed -i '/#WARP-SPLIT-BEGIN/,/#WARP-SPLIT-END/d' "$CRON_FILE" 2>/dev/null
+	sed -i '\|/usr/bin/ghproxy-guard|d;\|/usr/bin/ghproxy-refresh|d;\|/var/run/cron\.beat|d' "$CRON_FILE" 2>/dev/null
+
+	{
+		echo "$CRON_BEGIN（luci-app-warp-split 自动维护，手工修改会被覆盖）"
+		echo '# 地址集兜底刷新（防客户端用 DoH 绕过 dnsmasq）'
+		echo '*/5 * * * * /usr/bin/ghproxy-refresh'
+		if [ "$watchdog" = "1" ]; then
+			echo '# 代理不可用时自动放行直连的看门狗'
+			echo '*/2 * * * * /usr/bin/ghproxy-guard'
+		else
+			# 关掉看门狗时清掉降级标记，避免规则停在「已放开直连」的状态
+			rm -f /var/run/ghproxy.down /var/run/ghproxy.fails
+		fi
+		echo '# crond 心跳，供 ghproxy-watchdog 判断调度是否停摆'
+		echo '* * * * * touch /var/run/cron.beat'
+		echo "$CRON_END"
+	} >> "$CRON_FILE"
+
+	new_sum=$(md5sum "$CRON_FILE" 2>/dev/null | cut -d' ' -f1)
+	[ "$old_sum" = "$new_sum" ] || /etc/init.d/cron restart >/dev/null 2>&1
 }
 
 start() {
 	render_rules
 	sync_cron
+	# 开机时 fw4 先加载 include（地址集为空），这里立刻回填，避免开局空窗
+	[ -x /usr/bin/ghproxy-refresh ] && /usr/bin/ghproxy-refresh >/dev/null 2>&1 &
 }
 
 reload() {
 	render_rules
 	sync_cron
 	fw4 restart >/dev/null 2>&1
+	# fw4 restart 会重建（清空）地址集，必须立刻回填，
+	# 否则要等到下一次 5 分钟的后台刷新，期间 GitHub 走直连
+	[ -x /usr/bin/ghproxy-refresh ] && /usr/bin/ghproxy-refresh >/dev/null 2>&1
 }
 
 stop() {
 	rm -f "$NFT"
+	sed -i '/#WARP-SPLIT-BEGIN/,/#WARP-SPLIT-END/d' "$CRON_FILE" 2>/dev/null
+	sed -i '\|/usr/bin/ghproxy-guard|d;\|/usr/bin/ghproxy-refresh|d;\|/var/run/cron\.beat|d' "$CRON_FILE" 2>/dev/null
+	/etc/init.d/cron restart >/dev/null 2>&1
 	fw4 restart >/dev/null 2>&1
 }

@@ -1,0 +1,82 @@
+#!/bin/sh
+# Server酱 Max 推送（可选功能，未配置时静默退出，不影响主流程）
+#
+# 用法：
+#   ghproxy-notify "标题" "正文"     发送一条推送
+#   ghproxy-notify --test            发送一条测试推送，用于验证配置
+#
+# 配置（/etc/config/ghproxy）：
+#   option push_enable '1'                       总开关
+#   option push_key    'scx-<uid>-<token>'       Server酱 Max 的 SendKey
+#   option push_tags   'openwrt'                 消息标签，多个用 | 分隔（可留空）
+#
+# 说明：Key 只保存在本机 UCI 配置里，不要提交进任何代码仓库。
+
+. /lib/functions.sh
+config_load ghproxy
+config_get_bool push_enable main push_enable 0
+config_get push_key main push_key ''
+config_get push_tags main push_tags 'openwrt'
+
+LOG_FILE=/var/log/ghproxy-notify.log
+MAX_LOG_LINES=200
+
+log() {
+	echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
+	tail -n "$MAX_LOG_LINES" "$LOG_FILE" > "${LOG_FILE}.tmp" && mv "${LOG_FILE}.tmp" "$LOG_FILE"
+}
+
+# JSON 字符串转义：反斜杠、双引号、制表符、回车，换行转成字面量 \n
+json_esc() {
+	printf '%s' "$1" \
+		| tr -d '\r' \
+		| sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/\\t/g' -e 's/$/\\n/' \
+		| tr -d '\n'
+}
+
+send() {
+	title="$1"
+	desp="$2"
+
+	[ "$push_enable" = "1" ] || { [ "$TEST_MODE" = "1" ] && log "推送未启用（push_enable=0），跳过"; return 1; }
+	[ -n "$push_key" ] || { [ "$TEST_MODE" = "1" ] && log "未配置 push_key，跳过"; return 1; }
+
+	uid=$(printf '%s' "$push_key" | sed -n 's/^scx-\([0-9][0-9]*\)-.*/\1/p')
+	if [ -z "$uid" ]; then
+		log "ERROR: push_key 格式不正确，应为 scx-<uid>-<token>"
+		return 1
+	fi
+
+	body=$(printf '{"title":"%s","desp":"%s","tags":"%s"}' \
+		"$(json_esc "$title")" "$(json_esc "$desp")" "$(json_esc "$push_tags")")
+
+	resp=$(printf '%s' "$body" | curl -s -m 12 -X POST "https://${uid}.max.ft07.com/v1/send" \
+		-H "Authorization: Bearer $push_key" \
+		-H "Content-Type: application/json" \
+		-d @- 2>/dev/null)
+
+	case "$resp" in
+		*message_id*)
+			[ "$TEST_MODE" = "1" ] && log "发送成功：$resp"
+			return 0
+			;;
+		"")
+			log "ERROR: 推送无响应（网络或 DNS 异常）: $title"
+			;;
+		*)
+			log "ERROR: 推送失败: $title => $resp"
+			;;
+	esac
+	return 1
+}
+
+if [ "$1" = "--test" ]; then
+	TEST_MODE=1
+	send "路由器推送测试" "这是一条来自 luci-app-warp-split 的测试推送。\n时间：$(date '+%F %T')\n主机：$(uname -n)"
+	exit $?
+fi
+
+[ $# -ge 1 ] || exit 1
+TEST_MODE=0
+send "$1" "$2"
+exit $?

@@ -1,0 +1,23 @@
+#!/bin/sh /etc/rc.common
+# crond 取证与自愈守护（procd 托管，crond 停摆也不受影响）
+
+START=99
+STOP=10
+USE_PROCD=1
+PROG=/usr/bin/ghproxy-watchdog
+
+start_service() {
+	# 心跳任务由守护程序自己补写，这里只负责把常驻进程拉起来
+	procd_open_instance
+	procd_set_param command "$PROG"
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 0
+	procd_set_param stderr 0
+	procd_close_instance
+}
+
+stop_service() {
+	# 心跳行属于 init.d/ghproxy 维护的标记块，这里不要单独删它，
+	# 否则会把标记块拆开（卸载由 Makefile 的 postrm 统一清理）
+	rm -f /var/run/cron.beat /var/run/cron.restart.ts
+}

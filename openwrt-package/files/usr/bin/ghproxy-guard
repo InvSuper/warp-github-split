@@ -35,13 +35,21 @@ if proxy_ok; then
 	/usr/bin/ghproxy-refresh >/dev/null 2>&1
 	rm -f "$STATE"
 	logger -t ghproxy "NAS 代理已恢复，重新接管 GitHub 分流"
+	[ -x /usr/bin/ghproxy-notify ] && /usr/bin/ghproxy-notify \
+		"GitHub 分流已恢复" \
+		"NAS 代理探测恢复正常，已重新接管 GitHub 分流。\n时间：$(date '+%F %T')" &
 else
 	n=0
 	[ -f "$FAILS" ] && n=$(cat "$FAILS")
 	n=$((n + 1))
 	echo "$n" > "$FAILS"
 	[ "$n" -ge "$threshold" ] || exit 0
-	[ -f "$STATE" ] || logger -t ghproxy "NAS 代理连续 $n 次探测失败，已放开 GitHub 直连"
+	if [ ! -f "$STATE" ]; then
+		logger -t ghproxy "NAS 代理连续 $n 次探测失败，已放开 GitHub 直连"
+		[ -x /usr/bin/ghproxy-notify ] && /usr/bin/ghproxy-notify \
+			"GitHub 分流已降级" \
+			"NAS 代理连续 ${n} 次探测失败（超时 ${probe_timeout}s），已临时放开 GitHub 直连。\n代理地址：${nas_host}:${nas_port}\n时间：$(date '+%F %T')" &
+	fi
 	nft flush chain inet fw4 ghproxy_dstnat 2>/dev/null
 	nft flush chain inet fw4 ghproxy_dstnat6 2>/dev/null
 	touch "$STATE"

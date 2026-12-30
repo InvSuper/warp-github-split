@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-warp-split
-PKG_VERSION:=1.2.7
+PKG_VERSION:=1.3.1
 PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=InvSuper <https://github.com/InvSuper>
@@ -36,6 +36,7 @@ define Package/luci-app-warp-split/install
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/ghproxy $(1)/etc/init.d/ghproxy
 	$(INSTALL_BIN) ./files/etc/init.d/ghproxy-redsocks $(1)/etc/init.d/ghproxy-redsocks
+	$(INSTALL_BIN) ./files/etc/init.d/ghproxy-watchdog $(1)/etc/init.d/ghproxy-watchdog
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_BIN) ./files/etc/uci-defaults/90-ghproxy $(1)/etc/uci-defaults/90-ghproxy
 	$(INSTALL_DIR) $(1)/usr/bin
@@ -43,6 +44,8 @@ define Package/luci-app-warp-split/install
 	$(INSTALL_BIN) ./files/usr/bin/ghproxy-guard $(1)/usr/bin/ghproxy-guard
 	$(INSTALL_BIN) ./files/usr/bin/ghproxy-refresh $(1)/usr/bin/ghproxy-refresh
 	$(INSTALL_BIN) ./files/usr/bin/ghproxy-status.sh $(1)/usr/bin/ghproxy-status.sh
+	$(INSTALL_BIN) ./files/usr/bin/ghproxy-watchdog $(1)/usr/bin/ghproxy-watchdog
+	$(INSTALL_BIN) ./files/usr/bin/ghproxy-notify $(1)/usr/bin/ghproxy-notify
 	$(INSTALL_DIR) $(1)/www/luci-static/resources/view/ghproxy
 	$(INSTALL_DATA) ./files/www/luci-static/resources/view/ghproxy/status.js $(1)/www/luci-static/resources/view/ghproxy/status.js
 	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
@@ -56,7 +59,7 @@ endef
 define Package/luci-app-warp-split/postinst
 #!/bin/sh
 # 首次安装时执行一次初始化；升级时该脚本已被删除，跳过即可，避免报 not found
-[ -n "$${IPKG_INSTROOT}" ] || { [ -x /etc/uci-defaults/90-ghproxy ] && { /etc/uci-defaults/90-ghproxy; rm -f /etc/uci-defaults/90-ghproxy; }; }
+[ -n "$${IPKG_INSTROOT}" ] || { [ -x /etc/uci-defaults/90-ghproxy ] && { /etc/uci-defaults/90-ghproxy; rm -f /etc/uci-defaults/90-ghproxy; }; /etc/init.d/ghproxy-watchdog enable >/dev/null 2>&1; /etc/init.d/ghproxy-watchdog start >/dev/null 2>&1; }
 exit 0
 endef
 
@@ -65,12 +68,17 @@ endef
 define Package/luci-app-warp-split/postrm
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] || {
+	/etc/init.d/ghproxy-watchdog stop >/dev/null 2>&1
+	/etc/init.d/ghproxy-watchdog disable >/dev/null 2>&1
 	/etc/init.d/ghproxy-redsocks stop >/dev/null 2>&1
 	/etc/init.d/ghproxy-redsocks disable >/dev/null 2>&1
 	/etc/init.d/ghproxy stop >/dev/null 2>&1
 	/etc/init.d/ghproxy disable >/dev/null 2>&1
 	rm -f /etc/nftables.d/30-github-proxy.nft
-	sed -i '/ghproxy-guard/d;/ghproxy-refresh/d' /etc/crontabs/root 2>/dev/null
+	sed -i '/#WARP-SPLIT-BEGIN/,/#WARP-SPLIT-END/d' /etc/crontabs/root 2>/dev/null
+	sed -i '/ghproxy-guard/d;/ghproxy-refresh/d;/cron\.beat/d' /etc/crontabs/root 2>/dev/null
+	rm -f /usr/bin/ghproxy-watchdog /var/log/ghproxy-watchdog.log /var/run/cron.beat /var/run/cron.restart.ts
+	rm -f /usr/bin/ghproxy-notify /var/log/ghproxy-notify.log
 	/etc/init.d/cron restart >/dev/null 2>&1
 	for s in $$(uci show dhcp 2>/dev/null | sed -n "s/^dhcp\.\([^.]*\)\.name='gh[46]'/\1/p"); do
 		uci -q delete "dhcp.$$s"
