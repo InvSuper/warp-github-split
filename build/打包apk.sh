@@ -14,12 +14,20 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 echo "== 目标：$TARGET =="
-curl -fsSL "$MIRROR/targets/$TARGET/" -o "$WORK/index.html"
+
+# 下载封装：部分镜像/CDN 上 HTTP/2 会出现 "curl: (92) PROTOCOL_ERROR"，
+# 统一降级 HTTP/1.1 并带重试，避免一次网络抖动让整条构建失败
+fetch() {
+	curl -fsSL --http1.1 --retry 5 --retry-delay 5 --retry-all-errors \
+		--connect-timeout 20 -o "$2" "$1"
+}
+
+fetch "$MIRROR/targets/$TARGET/" "$WORK/index.html"
 SDK=$(grep -o 'openwrt-sdk-[^"]*\.tar\.zst' "$WORK/index.html" | head -1)
 [ -n "$SDK" ] || { echo "在 $MIRROR/targets/$TARGET/ 没找到 SDK 包"; exit 1; }
 echo "== SDK：$SDK =="
 
-curl -fsSL "$MIRROR/targets/$TARGET/$SDK" -o "$WORK/sdk.tar.zst"
+fetch "$MIRROR/targets/$TARGET/$SDK" "$WORK/sdk.tar.zst"
 tar --zstd -xf "$WORK/sdk.tar.zst" -C "$WORK"
 SDK_DIR=$(find "$WORK" -maxdepth 1 -type d -name 'openwrt-sdk-*' | head -1)
 [ -n "$SDK_DIR" ] || { echo "SDK 解压失败"; exit 1; }
