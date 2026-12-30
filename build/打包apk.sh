@@ -26,15 +26,34 @@ fetch_path() {
 	for _base in $MIRRORS; do
 		rm -f "$_out"
 		_i=0
-		while [ "$_i" -lt 4 ]; do
-			if curl -fsSL --http1.1 --connect-timeout 20 -C - -o "$_out" "$_base$_rel" 2>/dev/null; then
-				return 0
-			fi
+		_prev=0
+		while [ "$_i" -lt 5 ]; do
 			_i=$((_i + 1))
-			echo "== 下载中断（$_base），续传第 $_i 次 =="
-			sleep 3
+			_have=$([ -f "$_out" ] && wc -c < "$_out" 2>/dev/null | tr -d ' ' || echo 0)
+			echo "== 下载 $_rel（$_base）第 $_i 次，已有 ${_have} 字节 =="
+			curl -fsSL --http1.1 --connect-timeout 20 --speed-limit 20480 --speed-time 30 \
+				-C - -o "$_out" "$_base$_rel" && return 0
+			_rc=$?
+			_now=$([ -f "$_out" ] && wc -c < "$_out" 2>/dev/null | tr -d ' ' || echo 0)
+			echo "== curl 退出码 $_rc，本次已到 ${_now} 字节 =="
+			# 续传点固定在同一位置反复失败时，删掉重下，避免一直卡在同一点
+			if [ "$_now" = "$_prev" ]; then
+				echo "== 进度没有增长，丢弃已下载内容后重来 =="
+				rm -f "$_out"
+			fi
+			_prev="$_now"
+			sleep 5
 		done
 		echo "== 该镜像多次失败，切换下一个：$_base =="
+	done
+
+	# curl 全部失败时用 wget 再试一轮（它对长连接的处理与 curl 不同）
+	command -v wget >/dev/null 2>&1 || return 1
+	for _base in $MIRRORS; do
+		rm -f "$_out"
+		echo "== 改用 wget 下载（$_base）=="
+		wget -q -c --tries=5 --timeout=30 --waitretry=5 -O "$_out" "$_base$_rel" && return 0
+		echo "== wget 失败 =="
 	done
 	return 1
 }
