@@ -19,7 +19,8 @@ echo "== 目标：$TARGET =="
 # （HTTP/2 报 92 PROTOCOL_ERROR，HTTP/1.1 传几十 MB 后中断，续传也卡在同一位置）。
 # 因此改为按 Range 分块下载，每块 4MB 单独重试：断了只损失一块，代价可控。
 MIRRORS="$MIRROR https://mirrors.ustc.edu.cn/openwrt/snapshots"
-CHUNK=4194304
+CHUNK=2097152      # 每块 2MB：单次连接越短，越不容易被中途掐断
+CHUNK_TRY=8        # 每块在每个镜像上的重试次数（实际最多 8×镜像数 次）
 PART="$WORK/.part"
 
 # 取远端文件大小（content-length），带 -L 以跟随镜像跳转
@@ -66,9 +67,10 @@ fetch_path() {
 		_ok=0
 		for _base in $MIRRORS; do
 			_try=0
-			while [ "$_try" -lt 3 ]; do
+			while [ "$_try" -lt "$CHUNK_TRY" ]; do
 				_try=$((_try + 1))
 				if curl -fsSL --http1.1 --connect-timeout 20 --max-time 180 \
+					--retry 2 --retry-delay 2 --retry-all-errors \
 					-r "$_start-$_end" -o "$PART" "$_base$_rel"; then
 					cat "$PART" >> "$_out"
 					_ok=1
