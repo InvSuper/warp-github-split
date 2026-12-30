@@ -15,19 +15,36 @@ trap 'rm -rf "$WORK"' EXIT
 
 echo "== 目标：$TARGET =="
 
-# 下载封装：部分镜像/CDN 上 HTTP/2 会出现 "curl: (92) PROTOCOL_ERROR"，
-# 统一降级 HTTP/1.1 并带重试，避免一次网络抖动让整条构建失败
-fetch() {
-	curl -fsSL --http1.1 --retry 5 --retry-delay 5 --retry-all-errors \
-		--connect-timeout 20 -o "$2" "$1"
+# 下载封装：官方 CDN 上有两个坑——HTTP/2 会报 "curl: (92) PROTOCOL_ERROR"，
+# HTTP/1.1 又可能传输中途断流（curl exit 18）。SDK 包有一两百 MB，断了白下。
+# 处理方式：HTTP/1.1 + 断点续传（-C -）+ 每镜像 4 次重试 + 失败后切镜像。
+MIRRORS="$MIRROR https://mirrors.ustc.edu.cn/openwrt/snapshots"
+
+fetch_path() {
+	_rel="$1"
+	_out="$2"
+	for _base in $MIRRORS; do
+		rm -f "$_out"
+		_i=0
+		while [ "$_i" -lt 4 ]; do
+			if curl -fsSL --http1.1 --connect-timeout 20 -C - -o "$_out" "$_base$_rel" 2>/dev/null; then
+				return 0
+			fi
+			_i=$((_i + 1))
+			echo "== 下载中断（$_base），续传第 $_i 次 =="
+			sleep 3
+		done
+		echo "== 该镜像多次失败，切换下一个：$_base =="
+	done
+	return 1
 }
 
-fetch "$MIRROR/targets/$TARGET/" "$WORK/index.html"
+fetch_path "/targets/$TARGET/" "$WORK/index.html" || { echo "无法获取 SDK 索引：$TARGET"; exit 1; }
 SDK=$(grep -o 'openwrt-sdk-[^"]*\.tar\.zst' "$WORK/index.html" | head -1)
 [ -n "$SDK" ] || { echo "在 $MIRROR/targets/$TARGET/ 没找到 SDK 包"; exit 1; }
 echo "== SDK：$SDK =="
 
-fetch "$MIRROR/targets/$TARGET/$SDK" "$WORK/sdk.tar.zst"
+fetch_path "/targets/$TARGET/$SDK" "$WORK/sdk.tar.zst" || { echo "SDK 下载失败"; exit 1; }
 tar --zstd -xf "$WORK/sdk.tar.zst" -C "$WORK"
 SDK_DIR=$(find "$WORK" -maxdepth 1 -type d -name 'openwrt-sdk-*' | head -1)
 [ -n "$SDK_DIR" ] || { echo "SDK 解压失败"; exit 1; }
